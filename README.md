@@ -1,0 +1,38 @@
+# SigCap for Home Assistant
+
+Read power, voltage, current and net energy from one or more [SigCap REV A](https://github.com/MAWoodMain/SigCapHW) instruments over the local network. Version 0.1.0 uses the one-second UDP summaries in [SigCapFW 0.7.0](https://github.com/MAWoodMain/SigCapFW/blob/main/docs/API.md#5-one-second-udp-telemetry). It never starts a waveform capture, polls the device or writes settings. No MQTT broker or cloud service is required.
+
+## Install
+
+1. In **Settings → Marketplace**, open the menu for custom repositories. Add `https://github.com/MAWoodMain/SigCapHA` as an **Integration**, then install **SigCap**. In older Home Assistant installations with HACS, use **HACS → Custom repositories** and restart after downloading.
+2. Enable **Settings → UDP Telemetry** in [SigCapSW](https://mawoodmain.github.io/SigCapSW/) or run `api telemetry on` on the USB console. Only use broadcasts on a trusted network. Packets are unencrypted and unauthenticated.
+3. Confirm the discovered instrument under **Settings → Devices & services**. Alternatively, choose **Add integration → SigCap**. It listens for about two seconds and lists broadcasting instruments. Select one or enter its Wi-Fi MAC address. Repeat for each device.
+4. Use the integration options to set the reporting interval to **1, 5, 10, 30 or 60 seconds**. Five seconds is the default. Choosing one second publishes every received measurement, including partial windows during mode changes.
+
+For manual installation, copy `custom_components/sigcap` into the Home Assistant configuration directory under `custom_components/` and restart. Requires Home Assistant 2026.10 or newer. This is a custom repository, independent of Home Assistant Core.
+
+## Measurements
+
+| Entity | Meaning |
+| --- | --- |
+| Voltage and current | Total RMS in V and A, weighted by sample duration |
+| Active power | Mean of simultaneous voltage × current, in W |
+| Apparent power and power factor | RMS product in VA and signed power ratio in percent |
+| Frequency | Voltage crossings in Hz. Unavailable if the device reports no reliable frequency |
+| Net energy | Signed device counter in kWh, with a reset timestamp for Home Assistant statistics |
+
+The integration processes every received window. It weights partial windows by their duration, combines squared RMS values and derives power factor from the resulting statistics. It takes net energy directly from the firmware's cumulative counter. A missed packet can affect the displayed averages while the next counter value still includes energy measured during that gap.
+
+Net energy can decrease with exported power. It uses the Home Assistant `total` state class. A firmware restart clears the device counter. SigCap infers a restart from sequence and uptime, so energy after the last received packet before a reboot cannot be reconstructed. Periods the firmware could not measure are excluded. This version does not separate imported and exported energy.
+
+## Diagnostics and networking
+
+- The integration identifies devices by MAC address, independent of DHCP changes. One IPv4 listener handles all devices. It releases UDP port **49321** when the last entry is unloaded.
+- Wi-Fi signal, missed packets, calibration, streaming and measurement validity are diagnostic entities. Uptime, sample rate, skipped and dropped sample counts are disabled by default. Missed packets count sequence gaps since setup or the last detected restart. Sample counts cover the reporting window.
+- No fresh packet for **10 seconds** makes a device unavailable. It recovers on the next fresh packet. An invalid window immediately marks electrical readings unavailable. The device's net counter and diagnostics remain available.
+- mDNS discovery uses `_sigcap._tcp.local.`. Discovery can succeed even when telemetry is switched off. If no readings arrive, check firmware, UDP settings, AP isolation and the host firewall. Home Assistant must receive local IPv4 broadcasts. Manual MAC entry does not route packets across VLANs. Container installations may need host networking.
+- For waveform analysis, use SigCapSW separately. SigCap continues to broadcast during streaming.
+
+## Development
+
+With Python 3.14 in a virtual environment, install `requirements-test.txt` and run `python -m pytest -q`. Tests use simulated devices and do not need SigCap hardware.

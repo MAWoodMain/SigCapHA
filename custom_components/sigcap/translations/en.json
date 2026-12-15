@@ -1,0 +1,45 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add a SigCap",
+        "description": "Select a broadcasting device or enter its Wi-Fi MAC address. Enable UDP telemetry in SigCapSW and use the same local network as Home Assistant.",
+        "data": {"mac": "SigCap device or MAC address"}
+      },
+      "confirm": {
+        "title": "Add {name}?",
+        "description": "Listen for power and energy readings from {mac}. Requires SigCapFW 0.7.0 or later with UDP telemetry enabled."
+      }
+    },
+    "abort": {
+      "invalid_device": "Invalid SigCap discovery information.",
+      "already_configured": "This SigCap has already been configured.",
+      "port_busy": "Home Assistant cannot listen on UDP port 49321. Check for another service using the port."
+    },
+    "error": {"invalid_mac": "Enter a 12-digit hexadecimal MAC address with or without separators."}
+  },
+  "options": {"step": {"init": {"title": "Reporting interval", "description": "Combine readings before updating Home Assistant. This does not change the device's broadcast rate.", "data": {"report_interval": "Update every"}}}},
+  "entity": {
+    "sensor": {
+      "voltage": {"name": "Voltage"},
+      "current": {"name": "Current"},
+      "power": {"name": "Active power"},
+      "apparent_power": {"name": "Apparent power"},
+      "power_factor": {"name": "Power factor"},
+      "frequency": {"name": "Frequency"},
+      "net_energy": {"name": "Net energy"},
+      "signal": {"name": "Wi-Fi signal"},
+      "sample_rate": {"name": "Sample rate"},
+      "uptime": {"name": "Uptime"},
+      "drops": {"name": "Dropped samples"},
+      "skipped": {"name": "Skipped samples"},
+      "missing_packets": {"name": "Missed packets"}
+    },
+    "binary_sensor": {
+      "calibrated": {"name": "Calibrated"},
+      "streaming": {"name": "Streaming"},
+      "valid": {"name": "Valid measurements"}
+    }
+  }
+}
