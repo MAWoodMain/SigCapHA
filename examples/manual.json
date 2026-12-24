@@ -1,0 +1,7 @@
+{
+  "start_source": "manual",
+  "end_source": "manual",
+  "rate": 20000,
+  "pre_seconds": 5,
+  "max_seconds": 60
+}

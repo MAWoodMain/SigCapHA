@@ -2,13 +2,42 @@
 
 Arm the recorder **before** the event. While armed, it continuously receives raw current and voltage pairs from one instrument. It keeps recent frames in memory and saves an event when its start rule matches. The stream stays open for the next event. Home Assistant stores status changes in its state machine. Raw samples go to files.
 
-## Set up a device
+## First capture in five minutes
 
-1. Install SigCapHA 0.3.0 and restart Home Assistant. Use SigCapFW 0.7.3 or later for improved stream recovery and diagnostics. Choose the correct instrument by its full MAC. A private LAN and stable Wi-Fi are important because the device HTTP connection is unauthenticated.
-2. In **Settings → Devices & services → SigCap**, open the instrument’s options. Set its **capture IPv4 address** to its private LAN IP without a port. Reserve the address in DHCP if possible. Leaving it blank keeps capture disabled. The integration checks the device model and MAC before each stream. The address must be reachable from the HA server.
-3. Stop any other waveform client for this instrument. Confirm adequate free disk space and check calibration. Nominal scaling is usable for bench testing. Verify thresholds on the actual installation.
-4. Open **Developer tools → Actions → SigCap → Arm automatic capture** or add that action to an automation. Select the instrument, then choose a start source and end source independently. Each can use a SigCap measurement, a Home Assistant entity or an explicit action call. The same actions are available to authenticated API clients.
-5. Check the **Capture state** sensor on the device. Wait for `armed` to get full prehistory. A trigger during `priming` still saves the available samples with `full_lead: false`. This flag describes coverage relative to the trigger. A delayed external condition can occur more than a buffer length after the physical onset.
+Use this test on an idle, commissioned instrument. It records whatever is already happening. No change to the appliance or thermostat is required. **A test write can evict old captures.** Check usage and export irreplaceable events first. If another operator has armed the recorder, leave it running and agree on a test window.
+
+### Prepare Home Assistant
+
+1. On Home Assistant 2026.10 or later, open **Settings → Marketplace**. Add `https://github.com/MAWoodMain/SigCapHA` as a custom integration repository. Install **SigCap** and restart Home Assistant Core. For manual installation or older HACS menus see [installation](README.md#install).
+2. Use SigCapFW 0.7.3 or later for stream recovery and diagnostics. Enable **UDP Telemetry** on a trusted LAN if you want the electrical sensors. Under **Settings → Devices & services**, accept discovery or add **SigCap** using its Wi-Fi MAC. Check the integration page shows version **0.3.0**. Match the full MAC against the instrument before recording.
+3. Open **Settings → Devices & services → SigCap → Configure** on that entry. Enter the instrument’s private LAN IPv4 address, for example `192.168.1.42`, without a scheme or port. Reserve it in DHCP. A blank address leaves waveform capture disabled. The HA server needs direct access to the device's unauthenticated HTTP service. HA checks its model and MAC before streaming.
+4. Open **Settings → Tools → Actions** (called **Developer tools → Actions** on some versions). Search for `sigcap.capture_status`, leave the instrument blank and press **Perform action**. Find your MAC under `devices`. Copy its `config_entry_id`, distinct from the MAC, entity ID and HA device ID. Expect `configured: true`, `state: disarmed` and no active event. Run **Get capture storage usage** for that entry. Check the [limits](#storage-limits-and-automatic-cleanup) and available space. Close other waveform clients for this instrument.
+
+### Record and retrieve a short test
+
+Use **Actions** for each step and select the same instrument every time. For step 1, you can switch to YAML mode and replace the entry ID in this block. The visual editor accepts the same settings.
+
+```yaml
+action: sigcap.arm_capture
+data:
+  config_entry_id: "REPLACE_WITH_ENTRY_ID"
+  start_source: manual
+  end_source: manual
+  rate: 20000
+  pre_seconds: 5
+  max_seconds: 60
+```
+
+1. Perform **Arm automatic capture** once. Open **Get capture status** and poll until `state: armed` and `buffer_seconds: 5`. A successful arm request can initially return `connecting`. If it stays there or enters `retrying`, see [recovery](#troubleshooting).
+2. Perform **Start capture now**. Confirm `recording` and note `event_id`. Wait several seconds, then perform **Finish capture now** before the 60-second limit. **Disarm capture** during recording would mark it interrupted.
+3. Run **List captures**. Match the event ID. Expect `result: complete`, `reason: manual`, `full_lead: true`, `lead_seconds: 5` and a positive `pairs` count. At 20 kHz, five seconds of prehistory alone contribute 100,000 pairs. If you missed the deadline, expect `limited`. Check for that result before issuing another stop.
+4. For this test, **Disarm capture** after the event closes. Confirm `disarmed`. For regular monitoring the recorder can stay armed between events.
+5. **Collect the files.** On a computer with a verified HTTPS connection to HA, use the [download steps](#download-a-closed-event). If you only have the HA interface and authorised access to the HA configuration share, copy the whole closed folder from `<HA config>/sigcap_captures/<12-digit MAC>/<event_id>/` to a new local directory. Use the uppercase MAC without separators. Keep `event.json` and every numbered NPZ together. The action response contains metadata and a relative URL. It does not transfer the samples.
+6. Run [the offline integrity check](ANALYSIS.md#check-and-reconstruct-an-event) and compare the pair count with HA. A manual test proves the path to disk. Verify an actual cycle and its leading edge before relying on automatic detection.
+
+For an automated walkthrough and sample responses see the [agent runbook](AGENT-API.md). To monitor heating, disarm the manual test first, then use the rules below. **Wait for the buffer to fill while the appliance is idle.** If the trigger fires during `priming`, the recorder saves the samples it already has. Even `full_lead: true` only guarantees the requested time before the trigger. A late thermostat report can still miss the physical start.
+
+## Automatic rules
 
 ### Heating example
 
@@ -38,7 +67,7 @@ actions:
 mode: single
 ```
 
-These values assume about 7.4 W standby. The start rule catches a small initial step, and the end rule includes pump overrun. Check the measured baseline before using the example. The UDP reporting interval does not affect waveform triggers.
+These values assume about 7.4 W standby. This example aims to catch a small initial step and retain the subsequent pump overrun while power remains elevated. Check the measured baseline before using the example. The UDP reporting interval does not affect waveform triggers.
 
 ### Mixed sources
 
@@ -63,7 +92,7 @@ For complex combinations, use a Home Assistant template binary sensor and compar
 
 ## Rules and timing
 
-Each condition has a `start_` or `end_` prefix. Unused fields should be omitted.
+Prefix condition fields with `start_` or `end_`. The rate and three duration fields ending in `_seconds` are global to the rule. Omit unused fields. A manual side takes no operator, value, entity, attribute or nonzero hold. Set `max_seconds` strictly greater than `start_hold`.
 
 | Field | Values and meaning |
 |---|---|
@@ -96,7 +125,7 @@ On each write, including the first pre-trigger block and subsequent parts, the r
 
 Only closed events marked `complete`, `limited` or `interrupted` with a matching manifest and part inventory qualify. Active recordings, stale `recording` entries, unknown files and folders with extra files are protected. If even deleting every eligible event would leave too little room, the recorder stops in `error` without starting cleanup. It marks previously saved parts of the current event interrupted when possible. Check the limits, move protected data out of the archive if appropriate, then rearm.
 
-Use **Developer tools → Actions → SigCap → Get capture storage usage** to inspect usage. **Set capture storage limits** changes one or more limits while recording stays armed. For example, to retain at most 25 events on one device while leaving both size limits unchanged, run
+Use **Settings → Tools → Actions → SigCap → Get capture storage usage** to inspect usage. **Set capture storage limits** changes one or more limits while recording stays armed. For example, to retain at most 25 events on one device while leaving both size limits unchanged, run
 
 ```yaml
 action: sigcap.set_storage_limits
@@ -116,6 +145,8 @@ Download important events promptly. A later write can remove a closed event even
 
 ## Actions for agents
 
+See the [agent runbook](AGENT-API.md) for the state diagram, request and response examples, and recovery after missed events.
+
 All eight actions are under `sigcap`. Use an administrator account for API calls. An HA automation can also invoke actions internally. Keep bearer credentials private. Use the trusted, verified HTTPS origin of Home Assistant. Never send a Home Assistant token to the instrument.
 
 | Action | Inputs and response |
@@ -133,25 +164,80 @@ POST JSON to `/api/services/sigcap/<action>?return_response`. Read the `service_
 
 The `sigcap_capture` event includes `config_entry_id`, `mac`, `state` and `event_id` where available. Subscribe before arming or poll status. Match both the entry and event ID. A `finished` event includes `result`, `reason`, `pairs`, `full_lead`, `utc_uncertain` and `manifest_url`. Use the event or `last_capture` for completion because the state sensor may already have returned to `armed`. Use `list_captures` to recover after a client restart.
 
-### Windows or Linux client
+## Connect a Windows or Linux client
 
-The bundled Python 3.10+ example uses the standard library. Provide `HA_URL` and `HA_TOKEN` in the environment through a secret store. The client accepts verified HTTPS and loopback HTTP. Use `py -3` on Windows if needed. Replace the example identifiers. Run the discovery and arming commands before an event.
+On the client computer, download the [repository ZIP](https://github.com/MAWoodMain/SigCapHA/archive/refs/heads/main.zip) and extract it. Open a terminal in the folder containing `examples`. The control and download client requires Python 3.10+ and uses only the standard library. Installing the HA integration alone does not put these files on your laptop.
 
-```text
-python examples/capture.py capture_status
-python examples/capture.py arm_capture --entry ENTRY_ID --rules examples/heating.json
-python examples/capture.py capture_status --entry ENTRY_ID
+### Choose the right address
+
+| Connection | Address and credentials |
+|---|---|
+| HA server to SigCap | Private device IPv4 in **Configure**. Only HA opens this waveform stream. |
+| Laptop or agent to HA | Set `HA_URL` to the verified HTTPS origin of HA, including the port if needed. Omit dashboard paths, `/api`, query strings and credentials. The client connects directly and rejects redirects. |
+| Local testing | HTTP is accepted only at `localhost`, `127.0.0.1` or `[::1]` when HA or an authorised local endpoint really runs there. On a laptop, localhost means that laptop. |
+
+If the browser only works at `http://homeassistant.local:8123` or a LAN IP over HTTP, start with the UI and configuration-share route above. For remote scripting, obtain the working [secure HA endpoint](https://www.home-assistant.io/docs/configuration/remote/) from your administrator. Verify the hostname and certificate in the browser, then use that exact origin. Changing the scheme alone cannot enable TLS. Resolve certificate trust or DNS errors on the client before continuing. Keep certificate verification enabled.
+
+On a verified HA connection, open the administrator’s **Profile → Security → Long-lived access tokens** and create a named token for this client. See [HA authentication](https://developers.home-assistant.io/docs/auth_api/). A browser login does not authenticate Python. Keep the admin token out of command arguments, files, transcripts and agent prompts. For unattended use inject it from a secret store into the worker process. Revoke unused tokens. Never send one to SigCap.
+
+**Windows PowerShell** — use a private session. This prompts without echoing the token. The child process receives it as a plain environment variable.
+
+```powershell
+$env:HA_URL = Read-Host "Verified HA HTTPS origin"
+$secret = Read-Host "HA admin token" -AsSecureString
+$env:HA_TOKEN = [System.Net.NetworkCredential]::new("", $secret).Password
+Remove-Variable secret
+py -3 examples/capture.py capture_status
 ```
 
-After a trigger, retrieve the latest results and download the desired event. Disarm only when no more captures are wanted.
+**Linux Bash**
+
+```bash
+read -r -p 'Verified HA HTTPS origin: ' HA_URL
+read -r -s -p 'HA admin token: ' HA_TOKEN
+printf '\n'
+export HA_URL HA_TOKEN
+python3 examples/capture.py capture_status
+```
+
+Expect JSON with `devices`. Choose the matching MAC and copy its `config_entry_id`. Substitute this for `ENTRY_ID` below. Use `py -3` on Windows or `python3` on Linux wherever the examples use `python`. Run commands in the same session. When finished use `Remove-Item Env:HA_TOKEN` in PowerShell or `unset HA_TOKEN` in Bash before running offline analysis or unrelated programs.
+
+### Download a closed event
 
 ```text
 python examples/capture.py list_captures --entry ENTRY_ID
 python examples/capture.py download --entry ENTRY_ID --event EVENT_ID --out captures
-python examples/capture.py disarm_capture --entry ENTRY_ID
 ```
 
-Downloads go into a new event directory. The client checks part sizes and pair totals and writes the local manifest last. Inspect failures before retrying into a fresh directory. To use the HTTP API directly, GET the relative `manifest_url` from the same authenticated HA origin. Replace the final `event.json` path component with each numbered filename in `parts`. Files are served only while the config entry is loaded.
+Use the 32-character lowercase hexadecimal `event_id` from the desired row. Wait for `complete`, `limited` or `interrupted`. The last two give partial evidence. The client creates `captures/EVENT_ID/`, checks file lengths and manifest pair totals, then writes `event.json` last. It refuses to overwrite a directory. Retain failed downloads separately and retry with a fresh `--out` parent. [Validate the NPZ contents](ANALYSIS.md) before accepting the download.
+
+For a production rule, first adapt [heating.json](examples/heating.json) to measured standby and load levels. The JSON omits the entry ID. Check that the manual test is disarmed and that the device is idle.
+
+```text
+python examples/capture.py arm_capture --entry ENTRY_ID --rules examples/heating.json
+python examples/capture.py capture_status --entry ENTRY_ID
+```
+
+Leave the recorder armed for subsequent events. HA owns the stream so the laptop can disconnect. For reliable startup after a Core restart, use the HA automation above. To end monitoring, wait for the current event to finish before running `python examples/capture.py disarm_capture --entry ENTRY_ID`.
+
+## Troubleshooting
+
+Run **Get capture status** first. Save the entry ID, state, time, `error`, `interruptions`, firmware version and event ID. For server errors, inspect **Settings → System → Logs** for SigCap. Redact credentials and private network details before sharing logs.
+
+| Symptom | What to check and how to recover |
+|---|---|
+| Missing actions or options | Confirm version 0.3.0, restart Core after installation and refresh the UI. Wait for the entry to load. Use an administrator account. |
+| `configured: false` or identity mismatch | Check the Wi-Fi MAC against the device, its DHCP lease and the capture IPv4 field. Correct the entry before arming. A working UDP sensor alone does not prove HTTP reachability. |
+| `SigCap HTTP 409` or ADC busy | Find the current waveform owner, including another HA instance, CLI or browser. Agree on a handover and close that stream. Allow HA to retry. |
+| Wi-Fi loss, `ESP_ERR_TIMEOUT`, sequence break or dropped samples | Inspect signal, AP restarts, network reachability from HA, device uptime and drops. Check storage latency. Use 20 kHz for a controlled retest. The recorder interrupts the event and retries. Wait for a new full buffer and an idle interval. Keep fragments separate. |
+| Repeated `ESP_ERR_NO_MEM` | After three consecutive allocation failures HA stops. Save HA logs, device reset reason if available, free and largest internal memory, task count and stream-drop readings before restarting anything. Check firmware and competing clients. Resume only after the cause is addressed. Escalate repeated failures with the logs. |
+| Trigger never fires or stays in `waiting_clear` | Check units, calibration and strict above/below thresholds. Inspect the actual entity state and attribute under **Tools → States**. Missing readings break a hold and cannot release the latch. Wait for a valid false start condition. |
+| Missing leading edge | Check `full_lead`, `lead_seconds`, startup time and recent reconnects. Arm sooner, lengthen prehistory or choose an earlier direct power threshold. A delayed entity report may exceed even 120 seconds. Lost samples cannot be recovered. |
+| Unexpected short recording | Inspect `result` and `reason`. A manual stop bypasses the tail. A duration cap produces `limited`. Check rules, time cap and disk budget before rearming. |
+| Storage error or stale `recording` | Get storage usage. Check global and device caps, free space, permissions and the largest expected event. Compare the ID with live status. After confirming no writer owns it, preserve a stale folder outside the HA archive for review. Do not relabel it complete. Fix space or access and explicitly rearm. |
+| Client rejects URL or certificate | Confirm the verified HA hostname, port, certificate chain, client clock and Python trust store. Use the [connection steps](#choose-the-right-address). |
+| 400, 401 or 403 from HA | Check fields and `?return_response` for 400. For 401 check token validity and origin. For 403 check administrator privileges. Avoid repeatedly submitting failed requests. |
+| 404 during download | Refresh status and list captures. Verify the entry is loaded, the event is retained and the filename is in the manifest. Look for an exported copy if cleanup has already run. |
 
 ## Data integrity and capacity
 
