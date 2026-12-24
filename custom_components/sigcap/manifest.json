@@ -1,14 +1,28 @@
 {
   "domain": "sigcap",
   "name": "SigCap",
-  "categories": ["energy.meters_monitoring"],
-  "codeowners": ["@MAWoodMain"],
+  "after_dependencies": [
+    "http"
+  ],
+  "categories": [
+    "energy.meters_monitoring"
+  ],
+  "codeowners": [
+    "@MAWoodMain"
+  ],
   "config_flow": true,
-  "connectivity": ["network"],
+  "connectivity": [
+    "network"
+  ],
   "documentation": "https://github.com/MAWoodMain/SigCapHA",
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/MAWoodMain/SigCapHA/issues",
-  "version": "0.1.0",
-  "zeroconf": ["_sigcap._tcp.local."]
+  "requirements": [
+    "numpy==2.3.2"
+  ],
+  "version": "0.2.0",
+  "zeroconf": [
+    "_sigcap._tcp.local."
+  ]
 }

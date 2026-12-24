@@ -1,5 +1,7 @@
 """Electrical and diagnostic measurements."""
 
+from typing import ClassVar
+
 from homeassistant.components.sensor import (
     RestoreSensor,
     SensorEntity,
@@ -19,8 +21,10 @@ from homeassistant.const import (
     UnitOfPower,
     UnitOfTime,
 )
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
+from .const import DOMAIN
 from .coordinator import SigCapEntity
 
 
@@ -74,7 +78,11 @@ ENERGY = SensorEntityDescription(
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(
-        [NetEnergy(entry, ENERGY), *(Reading(entry, d) for d in SENSORS)]
+        [
+            CaptureState(entry),
+            NetEnergy(entry, ENERGY),
+            *(Reading(entry, d) for d in SENSORS),
+        ]
     )
 
 
@@ -102,3 +110,50 @@ class NetEnergy(Reading, RestoreSensor):
         if self._restored and boot and abs((self._restored - boot).total_seconds()) < 5:
             return self._restored
         return boot
+
+
+class CaptureState(SensorEntity):
+    """Recorder lifecycle is independent of UDP measurement availability."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "capture_state"
+    _attr_should_poll = False
+    _attr_icon = "mdi:waveform"
+    _attr_device_class = DC.ENUM
+    _attr_options: ClassVar[list[str]] = [
+        "disarmed",
+        "connecting",
+        "priming",
+        "armed",
+        "recording",
+        "post_trigger",
+        "waiting_clear",
+        "finished",
+        "retrying",
+        "error",
+    ]
+
+    def __init__(self, entry):
+        self.recorder = entry.runtime_data.recorder
+        self._attr_unique_id = f"{entry.unique_id}_capture_state"
+        self._attr_device_info = dr.DeviceInfo(identifiers={(DOMAIN, entry.unique_id)})
+
+    async def async_added_to_hass(self):
+        self.recorder.listeners.add(self.async_write_ha_state)
+        self.async_on_remove(
+            lambda: self.recorder.listeners.discard(self.async_write_ha_state)
+        )
+
+    @property
+    def native_value(self):
+        return self.recorder.phase
+
+    @property
+    def extra_state_attributes(self):
+        last = self.recorder.last or {}
+        return {
+            "event_id": self.recorder.active_id,
+            "interruptions": self.recorder.interruptions,
+            "last_event_id": last.get("event_id"),
+            "last_result": last.get("result"),
+        }

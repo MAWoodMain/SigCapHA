@@ -1,2 +1,6 @@
 pytest-homeassistant-custom-component==0.13.375
 ruff
+
+# Match the Bluetooth fixtures in HA 2026.10.4.
+habluetooth==7.1.2
+numpy==2.3.2
