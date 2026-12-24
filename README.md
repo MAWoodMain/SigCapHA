@@ -1,11 +1,12 @@
 # SigCap for Home Assistant
 
-Read power, voltage, current and net energy from one or more [SigCap REV A](https://github.com/MAWoodMain/SigCapHW) instruments over the local network. Version 0.3.0 keeps [one-second UDP telemetry](https://github.com/MAWoodMain/SigCapFW/blob/main/docs/API.md#5-one-second-udp-telemetry) passive by default. Administrators can also arm an independent, continuous HTTP waveform stream and save events locally. No MQTT broker or cloud service is required.
+Read power, voltage, current and net energy from one or more [SigCap REV A](https://github.com/MAWoodMain/SigCapHW) instruments over the local network. Version 0.4.0 keeps [one-second UDP telemetry](https://github.com/MAWoodMain/SigCapFW/blob/main/docs/API.md#5-one-second-udp-telemetry) passive by default. Administrators can also arm an independent, continuous HTTP waveform stream and save events locally. Telemetry and recording run locally. Optional [firmware updates](FIRMWARE.md) use GitHub releases.
 
 ## Where to start
 
 | Goal | Instructions |
 |---|---|
+| Update instrument firmware | [Pair over USB and install from Home Assistant](FIRMWARE.md) |
 | Install and verify a short manual capture | [First capture in five minutes](CAPTURES.md#first-capture-in-five-minutes) |
 | Arm a heating rule after HA restarts | [Automatic rules](CAPTURES.md#automatic-rules) |
 | Collect files on Windows or Linux | [Connect a client](CAPTURES.md#connect-a-windows-or-linux-client) · [Download](CAPTURES.md#download-a-closed-event) |

@@ -26,20 +26,26 @@
   "options": {
     "step": {
       "init": {
-        "title": "Telemetry and waveform capture",
-        "description": "Leave the address blank for passive telemetry. At the next capture write, the oldest closed recordings are permanently removed as needed. The shared storage limit affects all instruments. Changing address or interval disarms recording.",
+        "title": "Telemetry, capture and firmware",
+        "description": "Leave the address blank for passive telemetry. At the next capture write, the oldest closed recordings are permanently removed as needed. The shared storage limit affects all instruments. Changing address or interval disarms recording. To enable firmware updates, disarm capture and paste the key from the USB command api ota pair. Leave the key blank to keep it.",
         "data": {
           "report_interval": "Update every",
-          "capture_host": "SigCap capture IPv4 address (optional)",
+          "capture_host": "SigCap IPv4 address for capture and updates",
           "global_limit_mib": "All devices – storage limit (MiB)",
           "device_limit_mib": "This device – storage limit (MiB)",
-          "capture_limit": "This device – maximum recordings"
+          "capture_limit": "This device – maximum recordings",
+          "ota_key": "Firmware pairing key (optional)",
+          "ota_forget": "Forget the saved firmware key"
         }
       }
     },
     "error": {
       "invalid_host": "Enter a private IPv4 address on the local network, without a port, or clear this field.",
-      "invalid_limit": "Choose a positive whole number within the allowed range."
+      "invalid_limit": "Choose a positive whole number within the allowed range.",
+      "invalid_pair": "Check the address, USB migration and 64-digit key. Pair only over a trusted HA connection. Do not select forget while pairing.",
+      "paired_host": "Keep the device address or forget its firmware key first.",
+      "updating": "Wait for firmware installation to finish.",
+      "busy": "Disarm the recorder before pairing."
     }
   },
   "entity": {
@@ -108,6 +114,11 @@
       },
       "valid": {
         "name": "Valid measurements"
+      }
+    },
+    "update": {
+      "firmware": {
+        "name": "Firmware"
       }
     }
   },

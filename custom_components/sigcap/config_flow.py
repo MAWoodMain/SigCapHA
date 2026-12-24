@@ -3,12 +3,15 @@
 import asyncio
 
 import voluptuous as vol
+from aiohttp import ClientError
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import DEFAULT_INTERVAL, DOMAIN, INTERVAL, INTERVALS
+from .firmware import FORGET, KEY_FIELD, PAIRED, Instrument, UpdateError, credentials
 from .listener import listener
 from .rules import HOST, local_host
 from .storage import KEY, MAXIMUM, positive_integer
@@ -124,10 +127,45 @@ class Options(config_entries.OptionsFlow):
                         else:
                             if value != self.displayed[field]:
                                 changes[field] = value
+                key = (user_input.get(KEY_FIELD) or "").strip().lower()
+                forget = user_input.get(FORGET, False)
+                paired = self.config_entry.options.get(PAIRED, False)
+                if key and (forget or not host):
+                    errors[KEY_FIELD] = "invalid_pair"
+                if not host and paired and not forget:
+                    errors[HOST] = "paired_host"
+                runtime = getattr(self.config_entry, "runtime_data", None)
+                recorder = getattr(runtime, "recorder", None)
+                if recorder and recorder.updating:
+                    errors["base"] = "updating"
+                elif (
+                    (key or forget)
+                    and recorder
+                    and recorder.phase not in ("disarmed", "error")
+                ):
+                    errors["base"] = "busy"
+                if key and not errors:
+                    try:
+                        device = Instrument(
+                            async_get_clientsession(self.hass), host, mac, key
+                        )
+                        status = await device.status()
+                        if status["pending"]:
+                            errors[KEY_FIELD] = "invalid_pair"
+                    except UpdateError, TimeoutError, ClientError, OSError:
+                        errors[KEY_FIELD] = "invalid_pair"
                 if not errors:
                     if changes:
                         await settings.update(mac, changes)
                     options = dict(self.config_entry.options)
+                    if key or forget:
+                        store = credentials(self.hass, self.config_entry.entry_id)
+                        if key:
+                            await store.async_save({"key": key})
+                            options[PAIRED] = True
+                        else:
+                            await store.async_remove()
+                            options.pop(PAIRED, None)
                     interval = int(user_input[INTERVAL])
                     if options.get(INTERVAL, DEFAULT_INTERVAL) != interval:
                         options[INTERVAL] = interval
@@ -151,6 +189,16 @@ class Options(config_entries.OptionsFlow):
                             "suggested_value": self.config_entry.options.get(HOST, "")
                         },
                     ): str,
+                    vol.Optional(KEY_FIELD): selector.TextSelector(
+                        selector.TextSelectorConfig(
+                            type=selector.TextSelectorType.PASSWORD
+                        )
+                    ),
+                    **(
+                        {vol.Optional(FORGET, default=False): bool}
+                        if self.config_entry.options.get(PAIRED)
+                        else {}
+                    ),
                     **{
                         vol.Optional(
                             field,

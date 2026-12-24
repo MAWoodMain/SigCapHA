@@ -40,6 +40,7 @@ class Recorder:
         self.stop = asyncio.Event()
         self.config = None
         self.phase = "disarmed"
+        self.updating = False
         self.last = None
         self.error = None
         self.pending = None
@@ -54,6 +55,7 @@ class Recorder:
             ENTRY: self.entry.entry_id,
             "mac": self.mac,
             "configured": bool(self.host),
+            "firmware_updating": self.updating,
             "storage_limits": self.settings.values(self.mac),
             "state": self.phase,
             "config": self.config,
@@ -92,6 +94,8 @@ class Recorder:
         return summaries
 
     def arm(self, config):
+        if self.updating:
+            raise ServiceValidationError("Firmware installation is in progress")
         if not self.host:
             raise ServiceValidationError(
                 "Set the capture IPv4 address in the SigCap integration options first"

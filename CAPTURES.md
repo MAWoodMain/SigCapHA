@@ -10,6 +10,7 @@ Use this test on an idle, commissioned instrument. It records whatever is alread
 
 1. On Home Assistant 2026.10 or later, open **Settings → Marketplace**. Add `https://github.com/MAWoodMain/SigCapHA` as a custom integration repository. Install **SigCap** and restart Home Assistant Core. For manual installation or older HACS menus see [installation](README.md#install).
 2. Use SigCapFW 0.7.3 or later for stream recovery and diagnostics. Enable **UDP Telemetry** on a trusted LAN if you want the electrical sensors. Under **Settings → Devices & services**, accept discovery or add **SigCap** using its Wi-Fi MAC. Check the integration page shows version **0.3.0**. Match the full MAC against the instrument before recording.
+   To use [network firmware updates](FIRMWARE.md), migrate once over USB to 0.8.1 or newer. Finish recording and disarm before an update. No pre-trigger samples are buffered during maintenance.
 3. Open **Settings → Devices & services → SigCap → Configure** on that entry. Enter the instrument’s private LAN IPv4 address, for example `192.168.1.42`, without a scheme or port. Reserve it in DHCP. A blank address leaves waveform capture disabled. The HA server needs direct access to the device's unauthenticated HTTP service. HA checks its model and MAC before streaming.
 4. Open **Settings → Tools → Actions** (called **Developer tools → Actions** on some versions). Search for `sigcap.capture_status`, leave the instrument blank and press **Perform action**. Find your MAC under `devices`. Copy its `config_entry_id`, distinct from the MAC, entity ID and HA device ID. Expect `configured: true`, `state: disarmed` and no active event. Run **Get capture storage usage** for that entry. Check the [limits](#storage-limits-and-automatic-cleanup) and available space. Close other waveform clients for this instrument.
 
@@ -226,7 +227,7 @@ Run **Get capture status** first. Save the entry ID, state, time, `error`, `inte
 
 | Symptom | What to check and how to recover |
 |---|---|
-| Missing actions or options | Confirm version 0.3.0, restart Core after installation and refresh the UI. Wait for the entry to load. Use an administrator account. |
+| Missing actions or options | Confirm version 0.4.0, restart Core after installation and refresh the UI. Wait for the entry to load. Use an administrator account. |
 | `configured: false` or identity mismatch | Check the Wi-Fi MAC against the device, its DHCP lease and the capture IPv4 field. Correct the entry before arming. A working UDP sensor alone does not prove HTTP reachability. |
 | `SigCap HTTP 409` or ADC busy | Find the current waveform owner, including another HA instance, CLI or browser. Agree on a handover and close that stream. Allow HA to retry. |
 | Wi-Fi loss, `ESP_ERR_TIMEOUT`, sequence break or dropped samples | Inspect signal, AP restarts, network reachability from HA, device uptime and drops. Check storage latency. Use 20 kHz for a controlled retest. The recorder interrupts the event and retries. Wait for a new full buffer and an idle interval. Keep fragments separate. |

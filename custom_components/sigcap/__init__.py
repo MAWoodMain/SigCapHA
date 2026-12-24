@@ -7,6 +7,7 @@ from homeassistant.helpers import config_validation as cv
 from .const import DOMAIN
 from .coordinator import SigCapCoordinator
 from .download import register_download
+from .firmware import PAIRED, credentials
 from .listener import listener
 from .recorder import Recorder
 from .services import register_services
@@ -43,7 +44,11 @@ async def async_setup_entry(hass, entry):
     entry.async_on_unload(unsubscribe)
     entry.async_on_unload(coordinator.stop)
     entry.async_on_unload(entry.add_update_listener(_reload))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Options can change before unload. Keep the platforms that were actually loaded.
+    coordinator.platforms = PLATFORMS.copy()
+    if entry.options.get(PAIRED):
+        coordinator.platforms.append(Platform.UPDATE)
+    await hass.config_entries.async_forward_entry_setups(entry, coordinator.platforms)
     return True
 
 
@@ -51,6 +56,14 @@ async def _reload(hass, entry):
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+async def async_remove_entry(hass, entry):
+    await credentials(hass, entry.entry_id).async_remove()
+
+
 async def async_unload_entry(hass, entry):
+    if entry.runtime_data.recorder.updating:
+        return False
     await entry.runtime_data.recorder.disarm()
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    return await hass.config_entries.async_unload_platforms(
+        entry, entry.runtime_data.platforms
+    )

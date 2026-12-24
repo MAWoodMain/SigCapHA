@@ -1,6 +1,10 @@
-# Agent runbook for SigCapHA 0.3.0
+# Agent runbook for SigCapHA 0.4.0
 
 Let Home Assistant hold the continuous stream and apply the rules. An agent can configure a run, monitor it and archive events from a separate machine. Pick **one owner** for arming and changing rules, especially when a startup automation is present. Collectors can download closed events independently. Never open a second instrument stream to check progress.
+
+## Firmware maintenance
+
+Use the [native update procedure](FIRMWARE.md#automation-and-agent-checks). Check `firmware_updating` in `sigcap.capture_status` before arming. Keep the USB key out of jobs and action payloads. Save the original rules before disarming and rearm only after verifying the new version.
 
 ## First automated test
 
