@@ -1,6 +1,10 @@
-# Agent runbook for SigCapHA 0.3.0
+# Agent runbook for SigCapHA 0.4.0
 
 Let Home Assistant hold the continuous stream and apply the rules. An agent can configure a run, monitor it and archive events from a separate machine. Pick **one owner** for arming and changing rules, especially when a startup automation is present. Collectors can download closed events independently. Never open a second instrument stream to check progress.
+
+## Firmware maintenance
+
+Use the [native update procedure](FIRMWARE.md#automation-and-agent-checks). Check `firmware_updating` in `sigcap.capture_status` before arming. Keep the USB key out of jobs and action payloads. Save the original rules before disarming and rearm only after verifying the new version.
 
 ## First automated test
 
@@ -105,7 +109,7 @@ The returned status may say `connecting`. Repeating the identical validated conf
 ## Recover without duplicating work
 
 - Subscribe to HA event type `sigcap_capture` before arming or poll status. Treat `state: finished` as a prompt to collect. Deduplicate by HA instance, MAC, entry ID and event ID. Separate downloaded, validated and accepted-for-analysis outcomes.
-- On process restart, reconcile the newest rows first. The client lists ten by default. Direct REST can request up to 100, with no pagination in 0.3.0. Use the REST limit for busy sites. Poll frequently enough to avoid overflow and eviction. If the last known ID has disappeared, report a possible gap and check authorised archive copies. An overfull list cannot prove uninterrupted coverage.
+- On process restart, reconcile the newest rows first. The client lists ten by default. Direct REST can request up to 100, with no pagination in 0.4.0. Use the REST limit for busy sites. Poll frequently enough to avoid overflow and eviction. If the last known ID has disappeared, report a possible gap and check authorised archive copies. An overfull list cannot prove uninterrupted coverage.
 - `last_capture` is transient and can describe an evicted file. Skip `recording` rows. Preserve `limited` and `interrupted` separately. A closed event can expire mid-download. Re-list after 404, keep partial files outside the analysis queue and use a new destination for retries.
 - Require a zero exit code and parse stdout as JSON. The client generally emits JSON errors on stderr with exit 1. Argument and environment validation can produce plain usage text with exit 2. Never parse stale stdout after failure. Retry transient reads with bounded backoff. Escalate authentication, permission and persistent storage errors.
 - A Core restart or integration reload loses the in-memory arm state. Wait for the expected entries, check the startup automation and compare the effective `config` before deciding whether to rearm. Check `full_lead` again for the first new event.

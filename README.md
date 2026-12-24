@@ -1,11 +1,12 @@
 # SigCap for Home Assistant
 
-Read power, voltage, current and net energy from one or more [SigCap REV A](https://github.com/MAWoodMain/SigCapHW) instruments over the local network. Version 0.3.0 keeps [one-second UDP telemetry](https://github.com/MAWoodMain/SigCapFW/blob/main/docs/API.md#5-one-second-udp-telemetry) passive by default. Administrators can also arm an independent, continuous HTTP waveform stream and save events locally. No MQTT broker or cloud service is required.
+Read power, voltage, current and net energy from one or more [SigCap REV A](https://github.com/MAWoodMain/SigCapHW) instruments over the local network. Version 0.4.0 keeps [one-second UDP telemetry](https://github.com/MAWoodMain/SigCapFW/blob/main/docs/API.md#5-one-second-udp-telemetry) passive by default. Administrators can also arm an independent, continuous HTTP waveform stream and save events locally. Telemetry and recording run locally. Optional [firmware updates](FIRMWARE.md) use GitHub releases.
 
 ## Where to start
 
 | Goal | Instructions |
 |---|---|
+| Update instrument firmware | [Pair over USB and install from Home Assistant](FIRMWARE.md) |
 | Install and verify a short manual capture | [First capture in five minutes](CAPTURES.md#first-capture-in-five-minutes) |
 | Arm a heating rule after HA restarts | [Automatic rules](CAPTURES.md#automatic-rules) |
 | Collect files on Windows or Linux | [Connect a client](CAPTURES.md#connect-a-windows-or-linux-client) · [Download](CAPTURES.md#download-a-closed-event) |
@@ -17,7 +18,7 @@ Read power, voltage, current and net energy from one or more [SigCap REV A](http
 
 Choose separate conditions for the start and end of each event. For example, record when raw active power rises above 11.4 W for 0.4 s and finish after it stays below 9.4 W for a minute. Or start on a thermostat attribute and finish on a pipe temperature. The recorder keeps up to two minutes of pre-trigger waveform history, even when a Home Assistant trigger arrives late.
 
-**Upgrading to 0.3.0** enables [automatic cleanup](CAPTURES.md#storage-limits-and-automatic-cleanup) on capture writes. Defaults are 8 GiB across all devices and 4 GiB or 100 events per instrument, whichever fills first. Export important recordings before upgrading. You can change these limits in the integration options or through `sigcap.set_storage_limits` and check usage with `sigcap.storage_status`.
+**Upgrading from a version before 0.3.0** enables [automatic cleanup](CAPTURES.md#storage-limits-and-automatic-cleanup) on capture writes. Defaults are 8 GiB across all devices and 4 GiB or 100 events per instrument, whichever fills first. Export important recordings before upgrading. You can change these limits in the integration options or through `sigcap.set_storage_limits` and check usage with `sigcap.storage_status`.
 
 [Operator and agent guide](CAPTURES.md) · [Python client](examples/capture.py) · [Heating example](examples/heating.json)
 
