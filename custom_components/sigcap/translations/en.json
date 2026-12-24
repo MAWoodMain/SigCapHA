@@ -27,15 +27,19 @@
     "step": {
       "init": {
         "title": "Telemetry and waveform capture",
-        "description": "Leave the address blank for passive UDP telemetry. Adding an address allows an administrator to arm a stream. Changing options stops any active capture.",
+        "description": "Leave the address blank for passive telemetry. At the next capture write, the oldest closed recordings are permanently removed as needed. The shared storage limit affects all instruments. Changing address or interval disarms recording.",
         "data": {
           "report_interval": "Update every",
-          "capture_host": "SigCap capture IPv4 address (optional)"
+          "capture_host": "SigCap capture IPv4 address (optional)",
+          "global_limit_mib": "All devices – storage limit (MiB)",
+          "device_limit_mib": "This device – storage limit (MiB)",
+          "capture_limit": "This device – maximum recordings"
         }
       }
     },
     "error": {
-      "invalid_host": "Enter a private IPv4 address on the local network, without a port, or clear this field."
+      "invalid_host": "Enter a private IPv4 address on the local network, without a port, or clear this field.",
+      "invalid_limit": "Choose a positive whole number within the allowed range."
     }
   },
   "entity": {
@@ -252,6 +256,38 @@
         "limit": {
           "name": "Number of recordings",
           "description": "Return the newest recordings first."
+        }
+      }
+    },
+    "storage_status": {
+      "name": "Get capture storage usage",
+      "description": "Read actual disk usage, limits and recording count for an instrument and the shared archive.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instrument",
+          "description": "Select the SigCap integration entry."
+        }
+      }
+    },
+    "set_storage_limits": {
+      "name": "Set capture storage limits",
+      "description": "Set at least one limit. The oldest closed events are permanently removed as needed at the next write.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instrument",
+          "description": "Select the SigCap integration entry."
+        },
+        "global_limit_mib": {
+          "name": "All devices – storage limit (MiB)",
+          "description": "Shared by every instrument. Default 8192 MiB."
+        },
+        "device_limit_mib": {
+          "name": "This device – storage limit (MiB)",
+          "description": "Default 4096 MiB. The shared limit also applies."
+        },
+        "capture_limit": {
+          "name": "This device – maximum recordings",
+          "description": "Count whole events, including an active one. Default 100."
         }
       }
     }

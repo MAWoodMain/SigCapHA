@@ -4,7 +4,7 @@ Arm the recorder **before** the event. While armed, it continuously receives raw
 
 ## Set up a device
 
-1. Install SigCapHA 0.2.0 and restart Home Assistant. Use SigCapFW 0.7.3 or later for improved stream recovery and diagnostics. Choose the correct instrument by its full MAC. A private LAN and stable Wi-Fi are important because the device HTTP connection is unauthenticated.
+1. Install SigCapHA 0.3.0 and restart Home Assistant. Use SigCapFW 0.7.3 or later for improved stream recovery and diagnostics. Choose the correct instrument by its full MAC. A private LAN and stable Wi-Fi are important because the device HTTP connection is unauthenticated.
 2. In **Settings → Devices & services → SigCap**, open the instrument’s options. Set its **capture IPv4 address** to its private LAN IP without a port. Reserve the address in DHCP if possible. Leaving it blank keeps capture disabled. The integration checks the device model and MAC before each stream. The address must be reachable from the HA server.
 3. Stop any other waveform client for this instrument. Confirm adequate free disk space and check calibration. Nominal scaling is usable for bench testing. Verify thresholds on the actual installation.
 4. Open **Developer tools → Actions → SigCap → Arm automatic capture** or add that action to an automation. Select the instrument, then choose a start source and end source independently. Each can use a SigCap measurement, a Home Assistant entity or an explicit action call. The same actions are available to authenticated API clients.
@@ -12,7 +12,7 @@ Arm the recorder **before** the event. While armed, it continuously receives raw
 
 ### Heating example
 
-The following HA automation arms on startup. Replace the entry ID with the one returned by `sigcap.capture_status` or choose the instrument in the editor. Run the action once now to avoid waiting for a restart. Arming lives in memory. Changing the integration options or reloading an entry disarms it, so re-run the action afterwards.
+The following HA automation arms on startup. Replace the entry ID with the one returned by `sigcap.capture_status` or choose the instrument in the editor. Run the action once now to avoid waiting for a restart. Arming lives in memory. Changing the device address or reporting interval or reloading an entry disarms it, so re-run the action afterwards.
 
 ```yaml
 alias: Record heating cycles
@@ -78,20 +78,58 @@ Each condition has a `start_` or `end_` prefix. Unused fields should be omitted.
 
 Thresholds use levels. An already active load can trigger immediately. After an event, `waiting_clear` prevents repeated capture while the start rule remains true. A false start reading releases this latch. End checking begins on the next frame after confirmation. Durations round up to whole frames. Entity state is sampled when each frame arrives. Very short pulses between frames may be missed. Use a manual action from a HA trigger for pulses. During network catch-up, entity history and device samples can be offset.
 
+## Storage limits and automatic cleanup
+
+**Download anything you need to keep before upgrading or reducing a limit.** Starting with 0.3.0, the recorder can permanently delete older captures, including compatible recordings made with 0.2.0. Saving a limit does not delete anything immediately.
+
+Open **Settings → Devices & services → SigCap** and select the instrument’s **Configure** button. The first limit is shared. Changing it on any instrument changes it for all of them. The other two settings follow the selected instrument’s MAC across restarts.
+
+| Setting | Default | What it covers |
+|---|---:|---|
+| All devices – storage limit | 8,192 MiB (8 GiB) | The entire SigCap capture directory, including offline instruments |
+| This device – storage limit | 4,096 MiB (4 GiB) | Files for this instrument |
+| This device – maximum recordings | 100 | Whole events for this instrument, including a recording in progress |
+
+Storage limits accept whole MiB from 1 to 1,048,576. Counts range from 1 to 10,000. A multi-part recording counts once. File sizes include manifests and unexpected regular files inside the archive. Backups and exported copies outside that directory are separate.
+
+On each write, including the first pre-trigger block and subsequent parts, the recorder checks the writing device’s limits, the shared budget and a 2 GiB free-space reserve. It selects the oldest closed events on that device first to satisfy its own limits. If shared space is still short, it takes the oldest remaining events across all devices. Age comes from the recorded start time. Cleanup removes whole events and logs removals at INFO level.
+
+Only closed events marked `complete`, `limited` or `interrupted` with a matching manifest and part inventory qualify. Active recordings, stale `recording` entries, unknown files and folders with extra files are protected. If even deleting every eligible event would leave too little room, the recorder stops in `error` without starting cleanup. It marks previously saved parts of the current event interrupted when possible. Check the limits, move protected data out of the archive if appropriate, then rearm.
+
+Use **Developer tools → Actions → SigCap → Get capture storage usage** to inspect usage. **Set capture storage limits** changes one or more limits while recording stays armed. For example, to retain at most 25 events on one device while leaving both size limits unchanged, run
+
+```yaml
+action: sigcap.set_storage_limits
+data:
+  config_entry_id: REPLACE_WITH_ENTRY_ID
+  capture_limit: 25
+```
+
+For scripts, edit [the storage example](examples/storage.json) and remove fields you want to leave unchanged. Check current usage first.
+
+```text
+python examples/capture.py storage_status --entry ENTRY_ID
+python examples/capture.py set_storage_limits --entry ENTRY_ID --rules examples/storage.json
+```
+
+Download important events promptly. A later write can remove a closed event even if it appears in `last_capture` or a download is in progress. Refresh `list_captures` to see which files remain available.
+
 ## Actions for agents
 
-All six actions are under `sigcap`. Use an administrator account for API calls. An HA automation can also invoke actions internally. Keep bearer credentials private. Use the trusted, verified HTTPS origin of Home Assistant. Never send a Home Assistant token to the instrument.
+All eight actions are under `sigcap`. Use an administrator account for API calls. An HA automation can also invoke actions internally. Keep bearer credentials private. Use the trusted, verified HTTPS origin of Home Assistant. Never send a Home Assistant token to the instrument.
 
 | Action | Inputs and response |
 |---|---|
 | `capture_status` | No arguments returns `devices` with MACs, entry IDs and live status. Provide `config_entry_id` for one status object. |
+| `storage_status` | Entry ID. Returns `global_used_bytes`, `global_limit_bytes`, `device_used_bytes`, `device_limit_bytes`, `device_captures`, `capture_limit`, `free_bytes` and `reserve_bytes`. |
+| `set_storage_limits` | Entry ID and at least one of `global_limit_mib`, `device_limit_mib` or `capture_limit`. Returns all three settings. They also appear in `capture_status` under `storage_limits`. |
 | `arm_capture` | Entry ID and rules above. The same configuration is idempotent. Disarm before changing rules. `connecting` acknowledges the request. Check readiness separately. |
 | `start_capture` | Entry ID. Override the start rule on the next processed frame while priming, armed or waiting for the previous start condition to clear. |
 | `stop_capture` | Entry ID. Finish a recording or tail on the next frame and remain armed. |
 | `disarm_capture` | Entry ID. Close the stream. Any current event is marked interrupted. To preserve a normal ending, stop first and wait for completion. |
 | `list_captures` | Entry ID and optional `limit` from 1 to 100, default 10. Returns `captures`, newest first, including unfinished events. |
 
-POST JSON to `/api/services/sigcap/<action>?return_response`. Read the `service_response` field. The two query actions require responses. For YAML automations use `response_variable` with them. Control actions also work without asking for a response. A control call can return `pending` before the next sample arrives. Verify the resulting state before issuing another command.
+POST JSON to `/api/services/sigcap/<action>?return_response`. Read the `service_response` field. The three query actions require responses. For YAML automations use `response_variable` with them. Control actions also work without asking for a response. A control call can return `pending` before the next sample arrives. Verify the resulting state before issuing another command.
 
 The `sigcap_capture` event includes `config_entry_id`, `mac`, `state` and `event_id` where available. Subscribe before arming or poll status. Match both the entry and event ID. A `finished` event includes `result`, `reason`, `pairs`, `full_lead`, `utc_uncertain` and `manifest_url`. Use the event or `last_capture` for completion because the state sensor may already have returned to `armed`. Use `list_captures` to recover after a client restart.
 
@@ -121,4 +159,4 @@ Downloads go into a new event directory. The client checks part sizes and pair t
 - Treat a capture as a full cycle only after checking `result: complete`, `full_lead: true`, `calibrated`, and the trace itself. `start`, `onset` and `end` are Unix seconds anchored to the first frame receipt minus its duration. `end` is exclusive. `trigger_seq` identifies the confirming frame. Delayed continuous samples are retained. A delay or host clock shift over two seconds flags `utc_uncertain`. Align external events independently.
 - A device drop, malformed frame or disconnect interrupts the event and clears history. Failed connections retry at 15, 30, 60, 120, 240 and then 300 seconds. Three consecutive memory allocation errors or a storage failure stop the recorder in `error`. Inspect status and device logs before rearming. A crash can leave an unfinished `recording` manifest. Never stitch across gaps.
 - Allow about 4.8 MB/min at 20 kHz, 9.6 at 40 kHz and 19.2 at 80 kHz, plus file overhead. The network carries raw data even in standby. Memory depends on prehistory plus start hold. At 80 kHz with both at 120 s, raw history alone can use 76.8 MB, with additional temporary copies during writes. Start at 20 kHz.
-- Each instrument has a 4 GiB archive budget and the writer reserves 2 GiB free. These limits can stop long recordings before the time cap. No automatic deletion occurs. Monitor space, plan for HA backups and move closed events off the HA host. A five-second queue separates reading from disk writes. Slow storage or weak Wi-Fi can still interrupt acquisition.
+- Allow space for the longest expected event within both [storage limits](#storage-limits-and-automatic-cleanup). A five-second queue separates reading from disk writes. Slow storage or weak Wi-Fi can still interrupt acquisition.

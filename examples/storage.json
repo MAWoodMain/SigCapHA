@@ -1,0 +1,5 @@
+{
+  "global_limit_mib": 8192,
+  "device_limit_mib": 4096,
+  "capture_limit": 100
+}

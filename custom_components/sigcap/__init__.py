@@ -10,12 +10,16 @@ from .download import register_download
 from .listener import listener
 from .recorder import Recorder
 from .services import register_services
+from .storage import KEY, Settings
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass, config):
+    settings = Settings(hass)
+    await settings.load()
+    hass.data[KEY] = settings
     register_services(hass)
     register_download(hass)
     return True

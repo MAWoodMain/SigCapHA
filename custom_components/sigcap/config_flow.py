@@ -11,6 +11,7 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from .const import DEFAULT_INTERVAL, DOMAIN, INTERVAL, INTERVALS
 from .listener import listener
 from .rules import HOST, local_host
+from .storage import KEY, MAXIMUM, positive_integer
 from .telemetry import device_id
 
 
@@ -102,6 +103,10 @@ class SigCapFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class Options(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
+        settings = self.hass.data[KEY]
+        mac = self.config_entry.unique_id
+        if not hasattr(self, "displayed"):
+            self.displayed = settings.values(mac)
         errors = {}
         if user_input is not None:
             try:
@@ -109,9 +114,28 @@ class Options(config_entries.OptionsFlow):
             except ValueError, vol.Invalid:
                 errors[HOST] = "invalid_host"
             else:
-                return self.async_create_entry(
-                    title="", data={INTERVAL: int(user_input[INTERVAL]), HOST: host}
-                )
+                changes = {}
+                for field, maximum in MAXIMUM.items():
+                    if field in user_input:
+                        try:
+                            value = positive_integer(maximum)(user_input[field])
+                        except vol.Invalid:
+                            errors[field] = "invalid_limit"
+                        else:
+                            if value != self.displayed[field]:
+                                changes[field] = value
+                if not errors:
+                    if changes:
+                        await settings.update(mac, changes)
+                    options = dict(self.config_entry.options)
+                    interval = int(user_input[INTERVAL])
+                    if options.get(INTERVAL, DEFAULT_INTERVAL) != interval:
+                        options[INTERVAL] = interval
+                    if host:
+                        options[HOST] = host
+                    else:
+                        options.pop(HOST, None)
+                    return self.async_create_entry(title="", data=options)
         current = self.config_entry.options.get(INTERVAL, DEFAULT_INTERVAL)
         return self.async_show_form(
             step_id="init",
@@ -127,6 +151,20 @@ class Options(config_entries.OptionsFlow):
                             "suggested_value": self.config_entry.options.get(HOST, "")
                         },
                     ): str,
+                    **{
+                        vol.Optional(
+                            field,
+                            description={"suggested_value": self.displayed[field]},
+                        ): selector.NumberSelector(
+                            selector.NumberSelectorConfig(
+                                mode=selector.NumberSelectorMode.BOX,
+                                min=1,
+                                max=maximum,
+                                step=1,
+                            )
+                        )
+                        for field, maximum in MAXIMUM.items()
+                    },
                 }
             ),
         )
