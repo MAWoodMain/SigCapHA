@@ -1,0 +1,160 @@
+arm_capture:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: sigcap
+      required: true
+    start_source:
+      selector:
+        select:
+          options:
+          - power
+          - current
+          - voltage
+          - entity
+          - manual
+          translation_key: metric
+      required: true
+    start_entity:
+      selector:
+        entity: {}
+    start_attribute:
+      selector:
+        text: {}
+    start_operator:
+      selector:
+        select:
+          options:
+          - above
+          - below
+          - equals
+          - not_equals
+          translation_key: comparison
+    start_value:
+      selector:
+        text: {}
+    start_hold:
+      selector:
+        number:
+          min: 0
+          max: 120
+          mode: box
+          step: 0.01
+          unit_of_measurement: s
+      default: 0
+    end_source:
+      selector:
+        select:
+          options:
+          - power
+          - current
+          - voltage
+          - entity
+          - manual
+          translation_key: metric
+      required: true
+    end_entity:
+      selector:
+        entity: {}
+    end_attribute:
+      selector:
+        text: {}
+    end_operator:
+      selector:
+        select:
+          options:
+          - above
+          - below
+          - equals
+          - not_equals
+          translation_key: comparison
+    end_value:
+      selector:
+        text: {}
+    end_hold:
+      selector:
+        number:
+          min: 0
+          max: 3600
+          mode: box
+          step: 0.01
+          unit_of_measurement: s
+      default: 0
+    rate:
+      selector:
+        select:
+          options:
+          - '20000'
+          - '40000'
+          - '80000'
+      default: '20000'
+    pre_seconds:
+      selector:
+        number:
+          min: 0
+          max: 120
+          mode: box
+          step: 1
+          unit_of_measurement: s
+      default: 60
+    post_seconds:
+      selector:
+        number:
+          min: 0
+          max: 600
+          mode: box
+          step: 1
+          unit_of_measurement: s
+      default: 0
+    max_seconds:
+      selector:
+        number:
+          min: 1
+          max: 14400
+          mode: box
+          step: 1
+          unit_of_measurement: s
+      default: 3600
+start_capture:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: sigcap
+      required: true
+stop_capture:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: sigcap
+      required: true
+disarm_capture:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: sigcap
+      required: true
+capture_status:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: sigcap
+list_captures:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: sigcap
+      required: true
+    limit:
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+          step: 1
+      default: 10

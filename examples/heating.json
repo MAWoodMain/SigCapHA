@@ -1,0 +1,14 @@
+{
+  "rate": 20000,
+  "pre_seconds": 60,
+  "start_source": "power",
+  "start_operator": "above",
+  "start_value": 11.4,
+  "start_hold": 0.4,
+  "end_source": "power",
+  "end_operator": "below",
+  "end_value": 9.4,
+  "end_hold": 60,
+  "post_seconds": 5,
+  "max_seconds": 7200
+}

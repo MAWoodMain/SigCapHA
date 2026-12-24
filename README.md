@@ -1,6 +1,12 @@
 # SigCap for Home Assistant
 
-Read power, voltage, current and net energy from one or more [SigCap REV A](https://github.com/MAWoodMain/SigCapHW) instruments over the local network. Version 0.1.0 uses the one-second UDP summaries in [SigCapFW 0.7.0](https://github.com/MAWoodMain/SigCapFW/blob/main/docs/API.md#5-one-second-udp-telemetry). It never starts a waveform capture, polls the device or writes settings. No MQTT broker or cloud service is required.
+Read power, voltage, current and net energy from one or more [SigCap REV A](https://github.com/MAWoodMain/SigCapHW) instruments over the local network. Version 0.2.0 keeps [one-second UDP telemetry](https://github.com/MAWoodMain/SigCapFW/blob/main/docs/API.md#5-one-second-udp-telemetry) passive by default. Administrators can also arm an independent, continuous HTTP waveform stream and save events locally. No MQTT broker or cloud service is required.
+
+## Automatic waveform captures
+
+Choose separate conditions for the start and end of each event. For example, record when raw active power rises above 11.4 W for 0.4 s and finish after it stays below 9.4 W for a minute. Or start on a thermostat attribute and finish on a pipe temperature. The recorder keeps up to two minutes of pre-trigger waveform history, even when a Home Assistant trigger arrives late.
+
+[Operator and agent guide](CAPTURES.md) · [Python client](examples/capture.py) · [Heating example](examples/heating.json)
 
 ## Install
 
@@ -31,8 +37,8 @@ Net energy can decrease with exported power. It uses the Home Assistant `total` 
 - Wi-Fi signal, missed packets, calibration, streaming and measurement validity are diagnostic entities. Uptime, sample rate, skipped and dropped sample counts are disabled by default. Missed packets count sequence gaps since setup or the last detected restart. Sample counts cover the reporting window.
 - No fresh packet for **10 seconds** makes a device unavailable. It recovers on the next fresh packet. An invalid window immediately marks electrical readings unavailable. The device's net counter and diagnostics remain available.
 - mDNS discovery uses `_sigcap._tcp.local.`. Discovery can succeed even when telemetry is switched off. If no readings arrive, check firmware, UDP settings, AP isolation and the host firewall. Home Assistant must receive local IPv4 broadcasts. Manual MAC entry does not route packets across VLANs. Container installations may need host networking.
-- For waveform analysis, use SigCapSW separately. SigCap continues to broadcast during streaming.
+- SigCap continues broadcasting during streaming. Use only one waveform client at a time. Disarm the HA recorder before opening a waveform stream in SigCapSW or SigCapCLI.
 
 ## Development
 
-With Python 3.14 in a virtual environment, install `requirements-test.txt` and run `python -m pytest -q`. Tests use simulated devices and do not need SigCap hardware.
+With Python 3.14 in a virtual environment, install `requirements-test.txt` and run `python -m pytest -q`. Run `ruff check custom_components tests examples` as well. Tests use simulated devices and need no hardware.

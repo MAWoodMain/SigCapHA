@@ -10,6 +10,7 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import DEFAULT_INTERVAL, DOMAIN, INTERVAL, INTERVALS
 from .listener import listener
+from .rules import HOST, local_host
 from .telemetry import device_id
 
 
@@ -101,18 +102,31 @@ class SigCapFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class Options(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(
-                title="", data={INTERVAL: int(user_input[INTERVAL])}
-            )
+            try:
+                host = local_host(user_input.get(HOST, ""))
+            except ValueError, vol.Invalid:
+                errors[HOST] = "invalid_host"
+            else:
+                return self.async_create_entry(
+                    title="", data={INTERVAL: int(user_input[INTERVAL]), HOST: host}
+                )
         current = self.config_entry.options.get(INTERVAL, DEFAULT_INTERVAL)
         return self.async_show_form(
             step_id="init",
+            errors=errors,
             data_schema=vol.Schema(
                 {
                     vol.Required(INTERVAL, default=str(current)): vol.In(
                         {str(n): f"{n} s" for n in INTERVALS}
-                    )
+                    ),
+                    vol.Optional(
+                        HOST,
+                        description={
+                            "suggested_value": self.config_entry.options.get(HOST, "")
+                        },
+                    ): str,
                 }
             ),
         )

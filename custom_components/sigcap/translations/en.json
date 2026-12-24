@@ -5,7 +5,9 @@
       "user": {
         "title": "Add a SigCap",
         "description": "Select a broadcasting device or enter its Wi-Fi MAC address. Enable UDP telemetry in SigCapSW and use the same local network as Home Assistant.",
-        "data": {"mac": "SigCap device or MAC address"}
+        "data": {
+          "mac": "SigCap device or MAC address"
+        }
       },
       "confirm": {
         "title": "Add {name}?",
@@ -17,29 +19,241 @@
       "already_configured": "This SigCap has already been configured.",
       "port_busy": "Home Assistant cannot listen on UDP port 49321. Check for another service using the port."
     },
-    "error": {"invalid_mac": "Enter a 12-digit hexadecimal MAC address with or without separators."}
+    "error": {
+      "invalid_mac": "Enter a 12-digit hexadecimal MAC address with or without separators."
+    }
   },
-  "options": {"step": {"init": {"title": "Reporting interval", "description": "Combine readings before updating Home Assistant. This does not change the device's broadcast rate.", "data": {"report_interval": "Update every"}}}},
+  "options": {
+    "step": {
+      "init": {
+        "title": "Telemetry and waveform capture",
+        "description": "Leave the address blank for passive UDP telemetry. Adding an address allows an administrator to arm a stream. Changing options stops any active capture.",
+        "data": {
+          "report_interval": "Update every",
+          "capture_host": "SigCap capture IPv4 address (optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter a private IPv4 address on the local network, without a port, or clear this field."
+    }
+  },
   "entity": {
     "sensor": {
-      "voltage": {"name": "Voltage"},
-      "current": {"name": "Current"},
-      "power": {"name": "Active power"},
-      "apparent_power": {"name": "Apparent power"},
-      "power_factor": {"name": "Power factor"},
-      "frequency": {"name": "Frequency"},
-      "net_energy": {"name": "Net energy"},
-      "signal": {"name": "Wi-Fi signal"},
-      "sample_rate": {"name": "Sample rate"},
-      "uptime": {"name": "Uptime"},
-      "drops": {"name": "Dropped samples"},
-      "skipped": {"name": "Skipped samples"},
-      "missing_packets": {"name": "Missed packets"}
+      "voltage": {
+        "name": "Voltage"
+      },
+      "current": {
+        "name": "Current"
+      },
+      "power": {
+        "name": "Active power"
+      },
+      "apparent_power": {
+        "name": "Apparent power"
+      },
+      "power_factor": {
+        "name": "Power factor"
+      },
+      "frequency": {
+        "name": "Frequency"
+      },
+      "net_energy": {
+        "name": "Net energy"
+      },
+      "signal": {
+        "name": "Wi-Fi signal"
+      },
+      "sample_rate": {
+        "name": "Sample rate"
+      },
+      "uptime": {
+        "name": "Uptime"
+      },
+      "drops": {
+        "name": "Dropped samples"
+      },
+      "skipped": {
+        "name": "Skipped samples"
+      },
+      "missing_packets": {
+        "name": "Missed packets"
+      },
+      "capture_state": {
+        "name": "Capture state",
+        "state": {
+          "disarmed": "Disarmed",
+          "connecting": "Connecting",
+          "priming": "Priming",
+          "armed": "Armed",
+          "recording": "Recording",
+          "post_trigger": "Post trigger",
+          "waiting_clear": "Waiting clear",
+          "finished": "Finished",
+          "retrying": "Retrying",
+          "error": "Error"
+        }
+      }
     },
     "binary_sensor": {
-      "calibrated": {"name": "Calibrated"},
-      "streaming": {"name": "Streaming"},
-      "valid": {"name": "Valid measurements"}
+      "calibrated": {
+        "name": "Calibrated"
+      },
+      "streaming": {
+        "name": "Streaming"
+      },
+      "valid": {
+        "name": "Valid measurements"
+      }
+    }
+  },
+  "selector": {
+    "metric": {
+      "options": {
+        "power": "SigCap active power (W)",
+        "current": "SigCap RMS current (A)",
+        "voltage": "SigCap RMS voltage (V)",
+        "entity": "Home Assistant entity",
+        "manual": "Action call only"
+      }
+    },
+    "comparison": {
+      "options": {
+        "above": "Above",
+        "below": "Below",
+        "equals": "State equals",
+        "not_equals": "State differs from"
+      }
+    }
+  },
+  "services": {
+    "arm_capture": {
+      "name": "Arm automatic capture",
+      "description": "Open one continuous stream and keep pre-trigger history. Choose independent start and end conditions.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instrument",
+          "description": "Select the SigCap integration entry."
+        },
+        "start_source": {
+          "name": "Start source",
+          "description": "Choose a waveform metric, entity or action. For action only, leave the other condition fields blank and hold at zero."
+        },
+        "start_entity": {
+          "name": "Start entity",
+          "description": "Select only for a Home Assistant condition."
+        },
+        "start_attribute": {
+          "name": "Start attribute",
+          "description": "Optional attribute such as hvac_action. Otherwise use the state."
+        },
+        "start_operator": {
+          "name": "Start comparison",
+          "description": "Use above or below for numbers. Text comparisons match entity states exactly."
+        },
+        "start_value": {
+          "name": "Start value",
+          "description": "Threshold in the source unit or exact state such as on."
+        },
+        "start_hold": {
+          "name": "Start hold",
+          "description": "Require consecutive matching frames for this many seconds."
+        },
+        "end_source": {
+          "name": "End source",
+          "description": "Choose a waveform metric, entity or action. For action only, leave the other condition fields blank and hold at zero."
+        },
+        "end_entity": {
+          "name": "End entity",
+          "description": "Select only for a Home Assistant condition."
+        },
+        "end_attribute": {
+          "name": "End attribute",
+          "description": "Optional attribute such as hvac_action. Otherwise use the state."
+        },
+        "end_operator": {
+          "name": "End comparison",
+          "description": "Use above or below for numbers. Text comparisons match entity states exactly."
+        },
+        "end_value": {
+          "name": "End value",
+          "description": "Threshold in the source unit or exact state such as on."
+        },
+        "end_hold": {
+          "name": "End hold",
+          "description": "Require consecutive matching frames for this many seconds."
+        },
+        "rate": {
+          "name": "Sample pairs per second",
+          "description": "Higher rates use more network capacity and disk space."
+        },
+        "pre_seconds": {
+          "name": "Pre-trigger history",
+          "description": "Retain this much history before the first matching start frame."
+        },
+        "post_seconds": {
+          "name": "Post-trigger tail",
+          "description": "Continue after the end condition has held."
+        },
+        "max_seconds": {
+          "name": "Maximum duration",
+          "description": "Limit from onset including hold and tail. Reaching this marks the capture limited."
+        }
+      }
+    },
+    "start_capture": {
+      "name": "Start capture now",
+      "description": "Trigger on the next processed frame of an armed stream. Starting before the buffer fills gives partial history.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instrument",
+          "description": "Select the SigCap integration entry."
+        }
+      }
+    },
+    "stop_capture": {
+      "name": "Finish capture now",
+      "description": "Finish on the next processed frame without a further tail. Keep the stream armed.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instrument",
+          "description": "Select the SigCap integration entry."
+        }
+      }
+    },
+    "disarm_capture": {
+      "name": "Disarm capture",
+      "description": "Close the stream and mark any open event interrupted.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instrument",
+          "description": "Select the SigCap integration entry."
+        }
+      }
+    },
+    "capture_status": {
+      "name": "Get capture status",
+      "description": "Get live state, buffer depth, errors and rules. Leave the device empty to discover all loaded SigCaps.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instrument",
+          "description": "Select the SigCap integration entry."
+        }
+      }
+    },
+    "list_captures": {
+      "name": "List captures",
+      "description": "Get recent recordings, including incomplete events, with private manifest URLs.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instrument",
+          "description": "Select the SigCap integration entry."
+        },
+        "limit": {
+          "name": "Number of recordings",
+          "description": "Return the newest recordings first."
+        }
+      }
     }
   }
 }
