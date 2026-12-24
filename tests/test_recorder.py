@@ -14,6 +14,7 @@ from homeassistant.helpers.service import async_get_all_descriptions
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.sigcap.recorder import EVENT
+from custom_components.sigcap.retention import Limits
 from custom_components.sigcap.rules import ARM, HOST
 from custom_components.sigcap.waveform import Frame
 
@@ -105,6 +106,8 @@ async def test_actions_and_discovery(hass, bench, hass_read_only_user):
     assert "entity" in descriptions["arm_capture"]["fields"]["start_entity"]["selector"]
     assert set(descriptions) == {
         "capture_status",
+        "storage_status",
+        "set_storage_limits",
         "arm_capture",
         "start_capture",
         "stop_capture",
@@ -248,7 +251,7 @@ async def test_disk_full_preserves_completed_parts(hass, bench):
     await call(hass, "arm_capture", **target, **POWER)
     emit(14, 10)
     await until(lambda: rec.phase == "recording")
-    with patch("custom_components.sigcap.archive.QUOTA_BYTES", 50000):
+    with patch.object(rec.settings, "limits", return_value=Limits(device_bytes=37000)):
         emit(7, 2)
         await until(lambda: rec.phase == "error")
     assert "quota" in rec.error
@@ -353,3 +356,85 @@ async def test_mixed_conditions_and_missing_state(hass, bench):
     emit(7)
     await until(lambda: rec.phase == "waiting_clear")
     assert rec.last["result"] == "complete"
+
+
+async def test_storage_actions(hass, bench, hass_read_only_user):
+    rec, target, emit, _q = bench
+    usage = await call(hass, "storage_status", **target)
+    assert usage["global_limit_bytes"] == 8 * 1024**3
+    assert usage["device_captures"] == usage["device_used_bytes"] == 0
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            "sigcap",
+            "set_storage_limits",
+            target | {"capture_limit": 1},
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_storage_limits", **target)
+    for bad in (0, -1, True, 1.5, 10001):
+        with pytest.raises(vol.Invalid):
+            await call(hass, "set_storage_limits", **target, capture_limit=bad)
+    await call(hass, "arm_capture", **target, **POWER)
+    emit(14, 10)
+    emit(7, 2)
+    await until(lambda: rec.last)
+    first = rec.last["event_id"]
+    assert (
+        await call(
+            hass,
+            "set_storage_limits",
+            **target,
+            global_limit_mib=6,
+            device_limit_mib=3,
+            capture_limit=1,
+        )
+    )["capture_limit"] == 1
+    assert (rec.root / first).exists()
+    assert rec.settings.values("00112233CDEF") == {
+        "global_limit_mib": 6,
+        "device_limit_mib": 4096,
+        "capture_limit": 100,
+    }
+    assert rec.phase == "priming"
+    emit(14, 10)
+    emit(7, 2)
+    await until(lambda: rec.last["event_id"] != first)
+    usage = await call(hass, "storage_status", **target)
+    assert not (rec.root / first).exists()
+    assert usage["device_captures"] == usage["capture_limit"] == 1
+    assert usage["global_used_bytes"] == usage["device_used_bytes"] > 0
+    assert usage["device_limit_bytes"] == 3 * 1024**2
+    assert usage["global_limit_bytes"] == 6 * 1024**2
+    restored = type(rec.settings)(hass)
+    await restored.load()
+    assert restored.limits(MAC) == rec.settings.limits(MAC)
+
+
+async def test_options_keep_shared_limits(hass, bench):
+    rec, target, emit, _q = bench
+    await call(hass, "arm_capture", **target, **POWER)
+    emit(14, 10)
+    await until(lambda: rec.phase == "recording")
+    opts = hass.config_entries.options
+    form = await opts.async_init(rec.entry.entry_id)
+    await call(hass, "set_storage_limits", **target, global_limit_mib=1000)
+    await opts.async_configure(
+        form["flow_id"],
+        {
+            "report_interval": "5",
+            HOST: "10.1.2.3",
+            "capture_limit": 8,
+            "device_limit_mib": 512,
+            "global_limit_mib": 8192,
+        },
+    )
+    await hass.async_block_till_done()
+    status = await call(hass, "capture_status", **target)
+    assert status["state"] == "recording"
+    assert status["storage_limits"] == {
+        "global_limit_mib": 1000,
+        "device_limit_mib": 512,
+        "capture_limit": 8,
+    }

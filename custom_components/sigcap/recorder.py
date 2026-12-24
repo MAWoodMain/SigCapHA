@@ -14,6 +14,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .archive import Archive, recent
 from .rules import ENTRY, FPS, HOST, Condition
+from .storage import KEY
 from .waveform import frames
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ class Recorder:
         self.hass = hass
         self.entry = entry
         self.mac = entry.unique_id
+        self.settings = hass.data[KEY]
         self.root = Path(hass.config.path("sigcap_captures", self.mac))
         self.host = entry.options.get(HOST)
         self.task = None
@@ -52,6 +54,7 @@ class Recorder:
             ENTRY: self.entry.entry_id,
             "mac": self.mac,
             "configured": bool(self.host),
+            "storage_limits": self.settings.values(self.mac),
             "state": self.phase,
             "config": self.config,
             "pending": self.pending,
@@ -342,7 +345,9 @@ class Recorder:
         raw = b"".join(self.part)
         self.part.clear()
         try:
-            write = self.hass.async_add_executor_job(self.archive.write, raw, updates)
+            write = self.hass.async_add_executor_job(
+                self.archive.write, raw, updates, self.settings.limits(self.mac)
+            )
             try:
                 result = await asyncio.shield(write)
             except asyncio.CancelledError:
@@ -360,6 +365,7 @@ class Recorder:
                         self.archive.write,
                         b"",
                         {"result": "interrupted", "reason": "storage_error"},
+                        self.settings.limits(self.mac),
                     )
             self.archive = None
             self.active_id = None

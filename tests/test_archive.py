@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from custom_components.sigcap import archive
+from custom_components.sigcap import archive, retention
 
 HEADER = {"format_version": 3, "i_zero_code": 32468.5, "cal_valid": True}
 RAW = b"\x01\x02\xff\xff\x00\x00\x00\x80"
@@ -26,7 +26,7 @@ def writer(root, event_id="test", start=1000.0):
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     disk = SimpleNamespace(free=10 * 1024**3)
-    monkeypatch.setattr(archive.shutil, "disk_usage", lambda _: disk)
+    monkeypatch.setattr(retention.shutil, "disk_usage", lambda _: disk)
     return tmp_path / "001122334455"
 
 
@@ -75,7 +75,7 @@ def test_storage_failure_preserves_manifest(root):
     ]
     with pytest.raises(ValueError, match="Incomplete"):
         capture.write(RAW[1:], {})
-    archive.shutil.disk_usage(root).free = archive.RESERVE_BYTES
+    retention.shutil.disk_usage(root).free = retention.RESERVE_BYTES
     with pytest.raises(OSError, match="Low disk"):
         capture.write(RAW, {})
     stopped = capture.write(b"", {"result": "interrupted"})
@@ -83,13 +83,13 @@ def test_storage_failure_preserves_manifest(root):
     assert json.loads(path.read_text()) == stopped
 
 
-def test_quota_counts_existing_files_and_new_parts(root, monkeypatch):
+def test_quota_counts_existing_files_and_new_parts(root):
     writer(root, "existing").write(RAW * 10000, {})
-    monkeypatch.setattr(archive, "QUOTA_BYTES", 200000)
+    limits = retention.Limits(device_bytes=135000)
     capture = writer(root)
-    capture.write(RAW * 5000, {})
+    capture.write(RAW * 5000, {}, limits)
     with pytest.raises(OSError, match="quota"):
-        capture.write(RAW * 5000, {})
+        capture.write(RAW * 5000, {}, limits)
     assert (root / "existing/part-00000.npz").exists()
     assert capture.write(b"", {"result": "interrupted"})["pairs"] == 10000
 

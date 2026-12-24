@@ -158,3 +158,38 @@ list_captures:
           mode: box
           step: 1
       default: 10
+storage_status:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: sigcap
+      required: true
+set_storage_limits:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: sigcap
+      required: true
+    global_limit_mib:
+      selector:
+        number:
+          min: 1
+          max: 1048576
+          mode: box
+          step: 1
+    device_limit_mib:
+      selector:
+        number:
+          min: 1
+          max: 1048576
+          mode: box
+          step: 1
+    capture_limit:
+      selector:
+        number:
+          min: 1
+          max: 10000
+          mode: box
+          step: 1

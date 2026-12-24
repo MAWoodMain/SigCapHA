@@ -25,6 +25,8 @@ def main():
         "action",
         choices=[
             "capture_status",
+            "storage_status",
+            "set_storage_limits",
             "arm_capture",
             "start_capture",
             "stop_capture",
@@ -35,7 +37,9 @@ def main():
     )
     parser.add_argument("--entry", help="SigCap config_entry_id")
     parser.add_argument(
-        "--rules", type=Path, help="Arm parameters as JSON, excluding the entry"
+        "--rules",
+        type=Path,
+        help="Arm or storage parameters as JSON, excluding the entry",
     )
     parser.add_argument("--event", help="32-character event ID to download")
     parser.add_argument("--out", type=Path, default=Path("captures"))
@@ -60,8 +64,10 @@ def main():
         parser.error("Use verified HTTPS for a remote host")
     if args.action != "capture_status" and not args.entry:
         parser.error("--entry is required for this action")
-    if bool(args.rules) != (args.action == "arm_capture"):
-        parser.error("Use --rules only and always with arm_capture")
+    if bool(args.rules) != (args.action in ("arm_capture", "set_storage_limits")):
+        parser.error(
+            "Use --rules only and always with arm_capture or set_storage_limits"
+        )
     if bool(args.event) != (args.action == "download"):
         parser.error("Use --event only and always with download")
 

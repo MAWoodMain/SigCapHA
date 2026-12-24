@@ -8,9 +8,21 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN
+from .retention import storage_usage
 from .rules import ARM, ENTRY, TARGET
+from .storage import MAXIMUM, positive_integer
 
 ACTIONS = {
+    "storage_status": vol.Schema(TARGET),
+    "set_storage_limits": vol.Schema(
+        {
+            **TARGET,
+            **{
+                vol.Optional(key): positive_integer(maximum)
+                for key, maximum in MAXIMUM.items()
+            },
+        }
+    ),
     "arm_capture": ARM,
     "start_capture": vol.Schema(TARGET),
     "stop_capture": vol.Schema(TARGET),
@@ -48,6 +60,17 @@ def register_services(hass):
             raise ServiceValidationError("Choose a loaded SigCap config entry")
         recorder = entry.runtime_data.recorder
         match call.service:
+            case "set_storage_limits":
+                data.pop(ENTRY)
+                if not data:
+                    raise ServiceValidationError("Specify at least one storage limit")
+                await recorder.settings.update(recorder.mac, data)
+                return recorder.settings.values(recorder.mac)
+            case "storage_status":
+                usage = await hass.async_add_executor_job(
+                    storage_usage, recorder.root, recorder.settings.limits(recorder.mac)
+                )
+                return {ENTRY: entry.entry_id, "mac": recorder.mac, **usage}
             case "arm_capture":
                 recorder.arm(data)
             case "start_capture":
@@ -68,6 +91,6 @@ def register_services(hass):
             handle,
             schema,
             supports_response=SupportsResponse.ONLY
-            if name in ("capture_status", "list_captures")
+            if name in ("capture_status", "list_captures", "storage_status")
             else SupportsResponse.OPTIONAL,
         )
